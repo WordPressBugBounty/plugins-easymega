@@ -19,7 +19,14 @@ class EasyMega_Menu {
 	}
 
 	function nav_menu_css_class( $classes, $item, $args = array(), $depth = 0 ) {
-		if ( $item->mega_enable ) {
+		if ( ! empty( $item->mega_enable ) ) {
+			$settings = wp_parse_args(
+				$item->mega_menu_settings,
+				array(
+					'layout' => '',
+					'content_layout' => '',
+				)
+			);
 			$classes[] = 'mega-item';
 			$current_theme = get_option( 'stylesheet' );
 			if ( in_array( $current_theme, $this->special_themes ) ) {
@@ -29,10 +36,10 @@ class EasyMega_Menu {
 			}
 
 			$classes[] = 'menu-item-has-children';
-			if ( $item->mega_menu_settings['layout'] == 'full' ) {
+			if ( $settings['layout'] == 'full' ) {
 				$classes[] = 'mega-full';
 
-				if ( $item->mega_menu_settings['content_layout'] == 'full' ) {
+				if ( $settings['content_layout'] == 'full' ) {
 					$classes[] = 'mega-content-full';
 				} else {
 					$classes[] = 'mega-content-boxed';
@@ -86,10 +93,10 @@ class EasyMega_Menu {
 		// Previewing menu
 		if ( isset( $menu->term_id ) ) {
 			if ( ! EasyMega::is_mega_nav_active( $menu->term_id ) ) {
-				return null;
+				return $nav_menu; // Keep the output of other plugins.
 			}
 		} else {
-			return null;
+			return $nav_menu;
 		}
 
 		$args->menu_class = 'easymega-wp ' . $args->menu_class;
@@ -223,27 +230,7 @@ class EasyMega_Menu {
 		return $nav_menu;
 	}
 
-	function valid_css_unit( $string ) {
-		$string = trim( $string );
-		$r = preg_match( '/^(auto|0)$|^[+-]?[0-9]+.?([0-9]+)?(px|em|ex|%|in|cm|mm|pt|pc)?$/', $string, $matches );
-		if ( ! $r && $string ) {
-			return '0px';
-		} elseif ( $r ) {
-			$n = $matches[0];
-			// if is number only
-			if ( preg_match( '/^[+-]?[0-9]+.?([0-9]?)$/', $n ) ) {
-				return $n . 'px';
-			}
-			return $n;
-		}
-		return false;
-	}
-
-	function setup_item_css( $args = array(), $settings = array() ) {
-		
-			return false;
-		
-	}
+	
 
 	function walker_nav_menu_start_el( $item_output, $item, $depth, $args ) {
 
@@ -257,7 +244,7 @@ class EasyMega_Menu {
 			}
 		}
 
-		if ( ! $item->mega_enable ) {
+		if ( empty( $item->mega_enable ) ) {
 			return $item_output;
 		}
 
@@ -308,7 +295,7 @@ class EasyMega_Menu {
 
 		/** This filter is documented in wp-includes/post-template.php */
 		$title = apply_filters( 'the_title', $item->title, $item->ID );
-		$title = apply_filters( 'easymega_nav_item_title', $item->title, $item->ID );
+		$title = apply_filters( 'easymega_nav_item_title', $title, $item->ID );
 
 		/**
 		 * Filters a menu item's title.
@@ -344,13 +331,7 @@ class EasyMega_Menu {
 
 		}
 
-		// Custom CSS
-		if ( isset( $mega->mega_menu_settings['style'] ) ) {
-			$css = $this->setup_item_css( $mega->mega_menu_settings['style'], $mega->mega_menu_settings );
-			if ( $css ) {
-				$atts['data-style'] = $css;
-			}
-		}
+		
 		$attributes = '';
 		foreach ( $atts as $attr => $value ) {
 			if ( ! empty( $value ) ) {
@@ -361,8 +342,8 @@ class EasyMega_Menu {
 
 		$ul = $end_url = '';
 		if ( $args->walker ) {
-			$args->walker->start_lvl( $ul, 2 );
-			$args->walker->end_lvl( $end_url, 2 );
+			$args->walker->start_lvl( $ul, 2, $args );
+			$args->walker->end_lvl( $end_url, 2, $args );
 		} else {
 			$ul = '<ul class="sub-menu">';
 			$end_url = '</ul>';
@@ -370,7 +351,7 @@ class EasyMega_Menu {
 
 		preg_match_all( '/<ul[^>]+class=([\'"])(.+?)\1[^>]*>/i', $ul, $result );
 
-		if ( ! empty( $result ) ) {
+		if ( ! empty( $result[2][0] ) ) {
 			// Found class.
 			$ul = '<ul class="mega-content ' . esc_attr( $result[2][0] ) . '"' . $attributes . '>';
 		} else {

@@ -149,7 +149,10 @@ if (get_template() == 'oceanwp') {
     {
         $primary_color = get_theme_mod('ocean_primary_color', '#13aff0');
         $primary_color = sanitize_hex_color($primary_color);
-        $code  = '.easymega-wp-desktop #easymega-wp-page .mega-content .mega-inner { border-top-color: ' . $primary_color . ';}';
+        if (! $primary_color) {
+            return $code;
+        }
+        $code .= '.easymega-wp-desktop #easymega-wp-page .mega-content .mega-inner { border-top-color: ' . $primary_color . ';}';
         return $code;
     }
 

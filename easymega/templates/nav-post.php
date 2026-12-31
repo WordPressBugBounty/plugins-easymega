@@ -14,9 +14,9 @@ if (! defined('ABSPATH')) exit; // Exit if accessed directly
             <?php if (has_post_thumbnail()) { ?>
                 <div class="easymega-post-thumbnail">
                     <?php
-                    $url = get_the_post_thumbnail_url(null, 'medium');
+                    $easymega_thumb_url = get_the_post_thumbnail_url(null, 'medium');
                     ?>
-                    <a title="<?php the_title_attribute(); ?>" href="<?php the_permalink(); ?>" style="<?php echo esc_attr('background-image:url("' . esc_url($url) . '")'); ?>"></a>
+                    <a title="<?php the_title_attribute(); ?>" href="<?php the_permalink(); ?>" style="<?php echo esc_attr('background-image:url("' . esc_url($easymega_thumb_url) . '")'); ?>"></a>
                 </div>
             <?php } ?>
             <h2 class="post-title"><a title="<?php the_title_attribute(); ?>" href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h2>

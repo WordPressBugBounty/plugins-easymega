@@ -714,6 +714,15 @@
                         }
                     }
 
+                    // Themes which hide sub menus by moving them off screen would still show
+                    // the full width background of a closed item on top of the open one.
+                    &:not(:hover):not(:focus-within):not(.focus):not(.mega-hover) .mega-content-inner {
+                        margin-left: 0;
+                        margin-right: 0;
+                        padding-left: 0;
+                        padding-right: 0;
+                    }
+
                     &.mega-content-boxed {
                         .mega-content-inner {
                             .mega-row {

@@ -10,7 +10,7 @@ class EasyMega_Menu_Item
 	function __construct($menu_item)
 	{
 		$this->item = $menu_item;
-		$this->setup_widget_classes();
+		
 		$this->setup_settings();
 		$this->setup_post_query();
 	}
@@ -47,6 +47,7 @@ class EasyMega_Menu_Item
 			'tabs_layout'       => 'left',
 			'show_when'         => 'hover',
 			'post__in'          => '',
+			'post__not_in'      => '',
 			'posts_per_page'    => '',
 			'orderby'           => '',
 			'order'             => '',
@@ -69,79 +70,7 @@ class EasyMega_Menu_Item
 		return wp_parse_args($col_settings, $default);
 	}
 
-
-	function setup_widget_classes()
-	{
-		if (! isset($GLOBALS['_registered_widgets'])) {
-			$GLOBALS['_registered_widgets'] = array();
-			global $wp_widget_factory;
-			foreach ($wp_widget_factory->widgets as $widget_class => $settings) {
-				if (class_exists($widget_class)) {
-					$GLOBALS['_registered_widgets'][$settings->id_base] = $widget_class;
-				}
-			}
-		}
-	}
-
-	function get_widget_class_by_id($widget_id)
-	{
-		if (! $widget_id) {
-			return false;
-		}
-		if (! is_array($GLOBALS['_registered_widgets'])) {
-			return false;
-		}
-
-		if (isset($GLOBALS['_registered_widgets'][$widget_id])) {
-			return $GLOBALS['_registered_widgets'][$widget_id];
-		}
-
-		return false;
-	}
-
-	function render_widget($item)
-	{
-		$item = wp_parse_args(
-			$item,
-			array(
-				'widget_id' => '',
-				'settings' => array(),
-			)
-		);
-
-		if (! is_array($item['settings'])) {
-			$item['settings'] = array();
-		}
-
-		$widget_class = $this->get_widget_class_by_id($item['widget_id']);
-		if (! $widget_class) {
-			return false;
-		}
-
-		ob_start();
-
-		$instance = $item['settings'];
-		global $wp_widget_factory;
-
-		$widget_obj = $wp_widget_factory->widgets[$widget_class];
-		if (! ($widget_obj instanceof WP_Widget)) {
-			return false;
-		}
-
-		$args = array(
-			'before_widget' => '<div class="widget %s">',
-			'after_widget'  => '</div>',
-			'before_title'  => '<h2 class="widgettitle">',
-			'after_title'   => '</h2>',
-		);
-		$args['before_widget'] = sprintf($args['before_widget'], $widget_obj->widget_options['classname']);
-
-		$instance = wp_parse_args($instance);
-
-		$widget_obj->widget($args, $instance);
-
-		return ob_get_clean();
-	}
+	
 
 	function setup_menu_item($menu_item)
 	{
@@ -175,8 +104,9 @@ class EasyMega_Menu_Item
 					$p = get_post($menu_item['object_id']);
 					if ($p) {
 						$menu_item['url'] = get_permalink($p);
-					} else {
-						$menu_item['title'] = apply_filters('the_title', $p->post_title, $p->ID);
+						if (! $menu_item['title']) {
+							$menu_item['title'] = get_the_title($p);
+						}
 					}
 				}
 			}
@@ -222,7 +152,7 @@ class EasyMega_Menu_Item
 		}
 
 		$html .= '>';
-		$html .= balanceTags($item['title'], true);
+		$html .= wp_kses_post(balanceTags($item['title'], true));
 		$html .= '</a>';
 
 		return $html;
@@ -256,7 +186,7 @@ class EasyMega_Menu_Item
 					$html .= '<div class="mega-row">';
 
 					foreach ($row as $col_index => $col) {
-						$col['settings'] = $this->col_settings($col['settings']);
+						$col['settings'] = $this->col_settings(isset($col['settings']) ? $col['settings'] : array());
 						$col_classes = array();
 						$col_classes[] = 'mega-col';
 						$col_classes[] = 'col-' . $col['settings']['col'];
@@ -264,23 +194,20 @@ class EasyMega_Menu_Item
 						$html .= '<div class="' . esc_attr(join(' ', $col_classes)) . '">';
 
 						if ($col['settings']['heading']) {
-							$html .= '<div class="column-heading">' . balanceTags($col['settings']['heading']) . '</div>';
+							$html .= '<div class="column-heading">' . wp_kses_post(balanceTags($col['settings']['heading'])) . '</div>';
 						}
 
 						$html .= '<' . $tag . ' class="mega-items">';
-						foreach ($col['items'] as $item_index => $item) {
+						$items = isset($col['items']) && is_array($col['items']) ? $col['items'] : array();
+						foreach ($items as $item) {
 							$item = wp_parse_args(
 								$item,
 								array(
 									'_item_type' => '',
 								)
 							);
-							if ($item['_item_type'] == 'widget') {
-								$widget_content = $this->render_widget($item);
-								if ($widget_content) {
-									$html .= '<div class="mega-element mega-widget">' . $widget_content . '</div>';
-								}
-							} elseif ($item['_item_type'] == 'menu_item') {
+							
+							if ($item['_item_type'] == 'menu_item') {
 								$item_menu = $this->render_menu_item($item);
 								if ($item_menu) {
 									$html .= '<' . $tag_child . ' class="mega-element mega-menu-item">' . $item_menu . '</' . $tag_child . '>';
@@ -305,9 +232,12 @@ class EasyMega_Menu_Item
 		return $html;
 	}
 
-	static function posts_content($query_args)
+	/**
+	 * @param array $data See get_post_query_args().
+	 */
+	static function posts_content($data)
 	{
-		$query_args = self::get_post_query_args($query_args);
+		$query_args = self::get_post_query_args($data);
 		if (! $query_args['posts_per_page']) {
 			$query_args['posts_per_page'] = get_option('posts_per_page');
 		}
@@ -348,113 +278,75 @@ class EasyMega_Menu_Item
 		}
 
 		wp_reset_postdata();
-		wp_reset_query(); // phpcs:ignore WordPress.WP.DiscouragedFunctions.wp_reset_query_wp_reset_query	
 
 		return $content;
 	}
 
+	/**
+	 * Build sanitized WP_Query args from the content grid settings or a request.
+	 *
+	 * @param array $data post_type, posts_per_page, paged, orderby, order, post__in,
+	 *                    post__not_in, taxonomy and terms. Other keys are ignored.
+	 * @return array
+	 */
 	static function get_post_query_args($data)
 	{
-
-		$post_args = array(
-			'posts_per_page'    => 10,
-			'post__in'          => '',
-			'tax_query'         => '', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query	
-			'post_type'         => 'post',
-			'orderby'           => '',
-			'order'             => '',
-			'paged'             => '',
-		);
-
 		$data = wp_parse_args(
 			$data,
 			array(
-				'taxonomy'  => '',
-				'terms'     => '',
+				'post_type'      => 'post',
+				'posts_per_page' => '',
+				'paged'          => '',
+				'orderby'        => '',
+				'order'          => '',
+				'post__in'       => '',
+				'post__not_in'   => '',
+				'taxonomy'       => '',
+				'terms'          => array(),
 			)
 		);
 
-		$args = wp_array_slice_assoc($data, array_keys($post_args));
+		$args = array(
+			'post_type'      => is_string($data['post_type']) ? sanitize_key($data['post_type']) : '',
+			'posts_per_page' => max(-1, (int) $data['posts_per_page']),
+			'paged'          => absint($data['paged']),
+		);
 
-		
-			if ($args['post_type'] != 'post') {
-				$args['post_type'] = 'post';
-			}
-			// Validate taxonomy
-			if (! $data['taxonomy']) {
-				if (! in_array($data['taxonomy'], array('category', 'tag', 'post_format'))) {
-					$data['taxonomy'] = 'category';
-				}
-			}
-		
+		$post_types = get_post_types(array('public' => true));
+		if (! isset($post_types[$args['post_type']])) {
+			$args['post_type'] = 'post';
+		}
+		// Never list private posts, not even to logged-in users who can read them.
+		$args['post_status'] = 'attachment' === $args['post_type'] ? 'inherit' : 'publish';
 
-		if (! empty($data['terms']) && $data['taxonomy']) {
-			if (! is_array($data['terms'])) {
-				$data['terms'] = (array) $data['terms'];
-			}
+		if (in_array($data['orderby'], array('title', 'date', 'rand', 'comment_count', 'post__in'), true)) {
+			$args['orderby'] = $data['orderby'];
+		}
 
-			$_t = current($data['terms']);
-			reset($data['terms']);
-			if ($_t instanceof WP_Term) {
-				$data['terms'] = wp_list_pluck($data['terms'], 'term_id');
-			} else {
-				$data['terms'] = array_map('absint', $data['terms']);
-				$data['terms'] = array_filter($data['terms']);
-			}
+		$order = is_string($data['order']) ? strtoupper($data['order']) : '';
+		if (in_array($order, array('ASC', 'DESC'), true)) {
+			$args['order'] = $order;
+		}
 
-			if (! empty($data['terms'])) {
-				$tax = array(
-					'taxonomy' => $data['taxonomy'],
-					'field' => 'term_id',
-					'terms' => $data['terms'],
-				);
-				unset($data['terms']);
-				unset($data['taxonomy']);
-
-				$args['tax_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query	
-					'relation' => 'AND',
-					$tax,
-				);
+		foreach (array('post__in', 'post__not_in') as $key) {
+			$ids = array_values(array_filter(wp_parse_id_list($data[$key])));
+			if ($ids) {
+				$args[$key] = $ids; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
 			}
 		}
 
-		if (isset($args['post__not_in'])) {
-			if (empty($args['post__not_in'])) {
-				unset($args['post__not_in']);
-			} elseif (is_string($args['post__not_in'])) {
-				$args['post__not_in'] = explode(',', $args['post__not_in']); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in	
-				$args['post__not_in'] = array_map('trim', $args['post__not_in']); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in	
-				$args['post__not_in'] = array_map('absint', $args['post__not_in']); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in	
-				$args['post__not_in'] = array_filter($args['post__not_in']); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in	
-				if (empty($args['post__not_in'])) {
-					unset($args['post__not_in']);
-				}
-			} else { // is array
-				$args['post__not_in'] = array_map('absint', $args['post__not_in']); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in	
-				$args['post__not_in'] = array_filter($args['post__not_in']); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in	
-				if (empty($args['post__not_in'])) {
-					unset($args['post__not_in']);
-				}
-			}
-		}
-
-		if (isset($args['post__in'])) {
-			if (empty($args['post__in'])) {
-				unset($args['post__in']);
-			} elseif (is_string($args['post__in'])) {
-				$args['post__in'] = explode(',', $args['post__in']);
-				$args['post__in'] = array_map('trim', $args['post__in']);
-				$args['post__in'] = array_map('absint', $args['post__in']);
-				$args['post__in'] = array_filter($args['post__in']);
-				if (empty($args['post__in'])) {
-					unset($args['post__in']);
-				}
-			} else {
-				$args['post__in'] = array_map('absint', $args['post__in']);
-				$args['post__in'] = array_filter($args['post__in']);
-				if (empty($args['post__in'])) {
-					unset($args['post__in']);
-				}
+		$taxonomy = is_string($data['taxonomy']) ? sanitize_key($data['taxonomy']) : '';
+		$taxonomy_object = $taxonomy ? get_taxonomy($taxonomy) : false;
+		if ($taxonomy_object && $taxonomy_object->public) {
+			$terms = array_values(array_filter(wp_parse_id_list($data['terms'])));
+			if ($terms) {
+				$args['tax_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+					array(
+						'taxonomy' => $taxonomy,
+						'field'    => 'term_id',
+						'terms'    => $terms,
+					),
+				);
 			}
 		}
 
@@ -472,10 +364,15 @@ class EasyMega_Menu_Item
 			$this->mega_menu_post['terms'] = explode(',', $this->mega_menu_post['terms']);
 		}
 
-		$query_args = $this->get_post_query_args($this->mega_menu_post);
-		if (! $query_args['posts_per_page']) {
-			$query_args['posts_per_page'] = $this->mega_menu_post['columns'];
-		}
+		$query_args = array(
+			'post_type'      => $this->mega_menu_post['post_type'],
+			'posts_per_page' => $this->mega_menu_post['posts_per_page'] ? $this->mega_menu_post['posts_per_page'] : $this->mega_menu_post['columns'],
+			'orderby'        => $this->mega_menu_post['orderby'],
+			'order'          => $this->mega_menu_post['order'],
+			'post__in'       => $this->mega_menu_post['post__in'],
+			'post__not_in'   => $this->mega_menu_post['post__not_in'],
+		);
+		$query_args = array_filter($query_args);
 
 		$categories = false;
 		// Check if is array of object
@@ -494,6 +391,9 @@ class EasyMega_Menu_Item
 						'orderby' => 'include',
 					)
 				);
+				if (is_wp_error($categories)) {
+					$categories = false;
+				}
 			}
 		}
 
@@ -510,7 +410,6 @@ class EasyMega_Menu_Item
 
 				$tax = array(
 					'taxonomy' => $this->mega_menu_post['tax'],
-					'field'    => 'term_id',
 					'terms'    => $all_terms,
 				);
 
@@ -523,12 +422,9 @@ class EasyMega_Menu_Item
 					$link = '#';
 				}
 
-				$all_link = '<div class="li" data-id="' . esc_attr(join('-', $all_terms)) . '" data-query="' . esc_attr(json_encode(array_filter(array_merge($query_args, $tax)))) . '"><a href="' . esc_url($link) . '">' . balanceTags($text, true) . '</a><span class="arrow"><span class="arrow-inner"></span></span></div>';
+				$all_link = '<div class="li" data-id="' . esc_attr(join('-', $all_terms)) . '" data-query="' . esc_attr(wp_json_encode(array_merge($query_args, $tax))) . '"><a href="' . esc_url($link) . '">' . wp_kses_post($text) . '</a><span class="arrow"><span class="arrow-inner"></span></span></div>';
 
-				$query_args['tax_query'] = $this->mega_menu_post['tax']; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query	
-				$query_args['terms'] = $all_terms;
-
-				$content = $this->posts_content($query_args);
+				$content = $this->posts_content(array_merge($query_args, $tax));
 				if ($content) {
 					$all_content .= '<div data-id="' . esc_attr(join('-', $all_terms)) . '"  data-col="' . esc_attr($this->mega_menu_post['columns']) . '" class="nav-posts-tab">';
 					$all_content .= $content;
@@ -554,23 +450,14 @@ class EasyMega_Menu_Item
 				foreach ($categories as $cat) {
 					$link = get_term_link($cat);
 
-					unset($query_args['tax_query']);
-					unset($query_args['terms']);
-
 					$tax = array(
 						'taxonomy' => $this->mega_menu_post['tax'],
-						'field'    => 'term_id',
 						'terms'    => array($cat->term_id),
 					);
 
-					$html .= '<div class="li" data-id="' . esc_attr($cat->term_id) . '" data-query="' . esc_attr(json_encode(array_filter(array_merge($query_args, $tax)))) . '"><a href="' . esc_url($link) . '">' . $cat->name . '</a><span class="arrow"><span class="arrow-inner"></span></span></div>';
+					$html .= '<div class="li" data-id="' . esc_attr($cat->term_id) . '" data-query="' . esc_attr(wp_json_encode(array_merge($query_args, $tax))) . '"><a href="' . esc_url($link) . '">' . esc_html($cat->name) . '</a><span class="arrow"><span class="arrow-inner"></span></span></div>';
 
-					$query_args['tax_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query	
-						'relation' => 'AND',
-						$tax,
-					);
-
-					$content = $this->posts_content($query_args);
+					$content = $this->posts_content(array_merge($query_args, $tax));
 					if ($content) {
 						$tab_contents .= '<div data-id="' . esc_attr($cat->term_id) . '" data-col="' . esc_attr($this->mega_menu_post['columns']) . '" class="nav-posts-tab">';
 						$tab_contents .= $content;
@@ -590,10 +477,10 @@ class EasyMega_Menu_Item
 				$html .= '</div>';
 			} else {
 
-				$query_args['tax_query'] = $this->mega_menu_post['tax']; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query	
+				$query_args['taxonomy'] = $this->mega_menu_post['tax'];
 				$query_args['terms'] = wp_list_pluck($categories, 'term_id');
 
-				$html .= '<div class="mega-tab-post-cont" data-query="' . esc_attr(json_encode($query_args)) . '">';
+				$html .= '<div class="mega-tab-post-cont" data-query="' . esc_attr(wp_json_encode($query_args)) . '">';
 
 				$content = $this->posts_content($query_args);
 				if ($content) {
@@ -609,7 +496,7 @@ class EasyMega_Menu_Item
 		} else { // No tax, terms chosen
 			$html .= '<div data-show-when="' . esc_attr($this->mega_menu_post['show_when']) . '" class="mega-tab-posts tabs-' . esc_attr($this->mega_menu_post['tabs_layout']) . '">';
 
-			$html .= '<div class="mega-tab-post-cont" data-query="' . esc_attr(json_encode($query_args)) . '">';
+			$html .= '<div class="mega-tab-post-cont" data-query="' . esc_attr(wp_json_encode($query_args)) . '">';
 
 			$content = $this->posts_content($query_args);
 			if ($content) {

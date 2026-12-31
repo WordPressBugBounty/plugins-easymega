@@ -185,21 +185,20 @@ window.easymega_live_previewing = 0;
     $(document).ready( function(){
 
         var $document = $(document);
-        var availableWidgets = $( '#widgets-left' );
+        
         var availableMenuItems = $( '#available-menu-items' );
-        var $drop = $( '<div id="easymega-widget-modal-drop"></div>' );
+        
         var $menuDrop = $( '<div id="easymega-menu-modal-drop"></div>' );
-        $( '#customize-controls').append( $drop );
+        
         $( '#customize-controls').append( $menuDrop );
         var colTpl = template({}, '#easymega-wp-col-tpl');
         var maxCol = 12; // layout 12 columns
         var megaColumns = [ 1, 2, 3, 4 ];
 
-        window.activeMegaEditor = null;
-        window.megaMenuItems = [];
+        window.easymegaActiveEditor = null;
+        window.easymegaItems = [];
 
-        // Add Close button to widgets modal
-        availableWidgets.find( '#available-widgets').append( '<a class="easymega-close-widgets" href="#"><span class="dashicons dashicons-no-alt"></span></a>' );
+        
 
         var megaPanel = function( menu_id ) {
             var megaEditor = this;
@@ -215,13 +214,6 @@ window.easymega_live_previewing = 0;
 
         megaPanel.prototype = $.extend( true, megaPanel.prototype, {
 
-            changeId: function( menu_id ){
-                this.megaPanelObj.attr( 'id', 'easymega-id-' + menu_id );
-                this.menuId = menu_id;
-                this.control = api.Menus.getMenuItemControl( this.menuId );
-                this.settingValue = this.control.setting();
-            },
-
             loadData: function( open ){
                 if ( this._ready == 'loading' ) {
                     return ;
@@ -231,7 +223,7 @@ window.easymega_live_previewing = 0;
                 var id = this.menuId;
                 $( '.easymega-wp-btn[menu-id="'+id+'"]' ).addClass( 'updating-message' );
                 this.ajax( {
-                    action :'mega_menu_load_item_data',
+                    action :'easymega_load_item_data',
                     menu_id: this.menuId
                 },  function( res ){
                     m._ready = 'ok';
@@ -307,13 +299,7 @@ window.easymega_live_previewing = 0;
                 return '_' + Math.random().toString(36).substr(2, 9);
             },
 
-            getWidgetTplByIid: function( widget_id ){
-                var widget = availableWidgets.find( '[id^="widget-tpl-'+widget_id+'-"]');
-                if ( widget.length > 0 ) {
-                    return widget.eq( 0).find( '.widget' ).clone();
-                }
-                return false;
-            },
+            
 
             renderLayout: function( settingValue ){
                 var megaEditor = this;
@@ -328,9 +314,9 @@ window.easymega_live_previewing = 0;
                     var row = $( '.row', megaEditor.megaPanelObj).eq( rowIndex );
                     var numCol = rowData.length;
 
-                    var label = megamenuSettings.single_col;
+                    var label = easymegaSettings.single_col;
                     if ( numCol > 1 ) {
-                        label = megamenuSettings.plural_col;
+                        label = easymegaSettings.plural_col;
                         label = label.replace( '%s', numCol );
                     }
 
@@ -349,9 +335,8 @@ window.easymega_live_previewing = 0;
                         col.attr( 'data-col', colData.settings.col );
                         // Loop Items
                         $.each( colData.items, function( itemIndex, item ){
-                            if ( item._item_type == 'widget' ) {
-                                
-                            } else if ( item._item_type == 'menu_item' ) {
+                            
+                            if ( item._item_type == 'menu_item' ) {
                                 megaEditor.addMenuItem( item, col );
                             }
                         } );
@@ -365,9 +350,9 @@ window.easymega_live_previewing = 0;
             renderDefaultLayout: function(){
                 var numCol = 3;
                 var megaEditor = this;
-                var label = megamenuSettings.single_col;
+                var label = easymegaSettings.single_col;
                 if ( numCol > 1 ) {
-                    label = megamenuSettings.plural_col;
+                    label = easymegaSettings.plural_col;
                     label = label.replace( '%s', numCol );
                 }
 
@@ -418,9 +403,7 @@ window.easymega_live_previewing = 0;
                 settingValue.mega_menu_settings = megaEditor.settingForm.serialize();
                 settingValue.mega_menu_settings = $.deparam( settingValue.mega_menu_settings );
 
-                // Styling data {
-                var style_settings = megaEditor.styleForm.serialize();
-                style_settings = $.deparam( style_settings );
+                
 
                 if ( settingValue.mega_menu_settings.enable ) {
                     settingValue.mega_enable = 1;
@@ -431,7 +414,7 @@ window.easymega_live_previewing = 0;
                 // Get post form
                 settingValue.mega_menu_post = megaEditor.postForm.serialize();
                 settingValue.mega_menu_post = $.deparam( settingValue.mega_menu_post );
-                settingValue.mega_menu_settings.style = style_settings;
+                
                 settingValue._t = megaEditor.uniqueID();
 
                 $document.trigger( 'easymega_data_changed', [ settingValue, megaEditor ] );
@@ -484,19 +467,7 @@ window.easymega_live_previewing = 0;
 
                 });
 
-                // Color Picker
-                $( '.color', megaEditor.megaPanelObj ).each( function(){
-                    var c = $( this );
-                    c.wpColorPicker( {
-                        change: function( e, w ){
-                            c.val(  w.color.toString() ).trigger( 'data_change' );
-                        },
-                        clear: function( ){
-                            c.val( '' ).trigger( 'data_change' );
-                        }
-                    } );
-
-                } );
+                
 
             },
 
@@ -510,38 +481,14 @@ window.easymega_live_previewing = 0;
                     }
                 } );
 
-                //Conditional to show more link settings
-
-                if ( megaEditor.settingValue.mega_menu_post.show_all_link != '' || megaEditor.settingValue.mega_menu_post !== 'no' ) {
-                    $( '.all_link_more_settings', megaEditor.postForm).show();
-                }
-                $( 'select[name="show_all_link"]', this.postForm ).on( 'change event_change', function(){
-                    var v = $( this).val();
-                    if ( v != '' && v != 'no' ) {
-                        $( '.all_link_more_settings', megaEditor.postForm).show();
-                    } else {
-                        $( '.all_link_more_settings', megaEditor.postForm).hide();
-                    }
-                } );
-
-                if ( megaEditor.settingValue.mega_menu_post.tabs_layout !=='no-tabs' ) {
-                    $( '.show_all_link', this.postForm).show();
-                } else {
-                    $( '.show_all_link', this.postForm).hide();
-                    $( '.all_link_more_settings', megaEditor.postForm).hide();
-                }
-
-                $( 'select[name="tabs_layout"]', this.postForm).on( 'change', function(){
-                    var v = $( this).val();
-                    if ( v != 'no-tabs' ) {
-                        $( '.show_all_link', megaEditor.postForm).show();
-                        $( 'select[name="show_all_link"]', megaEditor.postForm ).trigger('event_change');
-                    } else {
-                        $( '.show_all_link', megaEditor.postForm).hide();
-                        $( '.all_link_more_settings', megaEditor.postForm).hide();
-                    }
-
-                } );
+                // The "Show all" tab only exists when there are tabs, and its text and link only when it is shown.
+                var toggleShowAllFields = function(){
+                    var hasTabs = $( 'select[name="tabs_layout"]', megaEditor.postForm ).val() !== 'no-tabs';
+                    var showAll = $( 'select[name="show_all_link"]', megaEditor.postForm ).val() || 'no';
+                    $( '.show_all_link', megaEditor.postForm ).toggle( hasTabs );
+                    $( '.all_link_more_settings', megaEditor.postForm ).toggle( hasTabs && showAll !== 'no' );
+                };
+                $( 'select[name="show_all_link"], select[name="tabs_layout"]', this.postForm ).on( 'change', toggleShowAllFields );
 
 
                 var select = $( 'select.list-cate-tpl', this.postForm );
@@ -569,14 +516,6 @@ window.easymega_live_previewing = 0;
                     e.preventDefault();
                     var id = select.val();
                     id = parseInt( id );
-                    var numberItem = listTerms.find( '.item').length;
-                    var p = select.closest( '.field' );
-                    p.find( '.limit_post_type_msg').remove();
-                    if ( ! selectPostType.hasClass( 'pro-version' ) && numberItem >= 2 ) {
-                        var msg = '<div class="description limit_post_type_msg">'+megamenuSettings.limit_number_msg+'</div>';
-                        p.append( msg );
-                        $('option:selected', select).removeAttr('selected');
-                    } else {
                         var tax = selectTax.val();
                         if ( id > 0 ) {
                             var label = $('option:selected', select).html();
@@ -589,7 +528,6 @@ window.easymega_live_previewing = 0;
                             termsHistory[ tax ] = listTerms.html();
                             megaEditor.updateData();
                         }
-                    }
                 } );
 
                 this.postForm.on( 'click', '.item .remove', function( e ){
@@ -614,11 +552,10 @@ window.easymega_live_previewing = 0;
                     var v = $( this).val();
                     var options = '';
                     var p = selectPostType.closest( '.field' );
-                    p.find( '.limit_post_type_msg').remove();
                     $('.field', megaEditor.postForm).not(p).show();
-                    if ( selectPostType.hasClass( 'pro-version' ) ) {
-                        if ( megamenuSettings.posts[ v ] ) {
-                            $.each( megamenuSettings.posts[ v ].taxs, function( index, tax ) {
+                    toggleShowAllFields();
+                        if ( easymegaSettings.posts[ v ] ) {
+                            $.each( easymegaSettings.posts[ v ].taxs, function( index, tax ) {
                                 options += '<option value="'+tax.name+'">'+tax.label+'</option>';
                             } );
 
@@ -630,29 +567,6 @@ window.easymega_live_previewing = 0;
                             }
 
                         }
-                    } else {
-                        if ( v == 'post' ) {
-                            if ( megamenuSettings.posts[v] ) {
-                                $.each(megamenuSettings.posts[v].taxs, function (index, tax) {
-                                    options += '<option value="' + tax.name + '">' + tax.label + '</option>';
-                                });
-
-                                selectTax.html('<option value="">----</option>' + options);
-                                if (options != '') {
-                                    $('.field.tax-type, .field.cats', megaEditor.postForm ).show();
-                                } else {
-                                    $('.field.tax-type, .field.cats', megaEditor.postForm ).hide();
-                                }
-
-                            }
-                        } else {
-                            $('.field.tax-type, .field.cats', megaEditor.postForm ).hide();
-                            $('.field', megaEditor.postForm).not(p).hide();
-                            var msg = '<div class="description limit_post_type_msg">'+megamenuSettings.limit_post_type_msg+'</div>';
-                            p.append( msg );
-
-                        }
-                    }
 
                     listTerms.html('');
                     megaEditor.postForm.find('.field.cats').hide();
@@ -677,19 +591,19 @@ window.easymega_live_previewing = 0;
                             megaEditor.postForm.find('.field.cats').show();
                         }
 
-                        if (typeof window.megamenuwpCacheTerms === "undefined") {
-                            window.megamenuwpCacheTerms = {};
+                        if (typeof window.easymegaTermsCache === "undefined") {
+                            window.easymegaTermsCache = {};
                         }
 
-                        if (window.megamenuwpCacheTerms[tax]) {
-                            selectTerms.html(window.megamenuwpCacheTerms[tax]);
+                        if (window.easymegaTermsCache[tax]) {
+                            selectTerms.html(window.easymegaTermsCache[tax]);
                             megaEditor.postForm.find('.field.cats').show();
                         } else {
                             megaEditor.ajax({
-                                action: 'mega_menu_load_terms',
+                                action: 'easymega_load_terms',
                                 post_type: t,
                                 tax: tax,
-                                _nonce: megamenuSettings._nonce
+                                _nonce: easymegaSettings._nonce
                             }, function (res) {
                                 if (res.success) {
                                     var options = '<option value="">----</option>';
@@ -698,7 +612,7 @@ window.easymega_live_previewing = 0;
                                     });
                                     selectTerms.html(options);
                                     // cache items loaded and not load it again.
-                                    window.megamenuwpCacheTerms[tax] = options;
+                                    window.easymegaTermsCache[tax] = options;
                                     megaEditor.postForm.find('.field.cats').show();
                                 }
                             });
@@ -728,12 +642,12 @@ window.easymega_live_previewing = 0;
 
             sortableItems: function(){
                 var megaEditor = this;
-                // Sortable widgets
+                // Sortable items
                 $(".easymega-layout-area .sortable",megaEditor.megaPanelObj ).each( function(){
                     if ( ! $( this).hasClass( 'ui-sortable' ) ) {
                         $( this ).sortable({
                             connectWith: ".easymega-layout-area .sortable",
-                            handle: '.widget-title, .menu-item-handle',
+                            handle: '.menu-item-handle',
                             change: function( event, ui ){
                                 // console.log( 'change' );
                             },
@@ -753,7 +667,7 @@ window.easymega_live_previewing = 0;
             },
 
             ajax: function( data, successCb, errorCb ){
-                data._nonce = megamenuSettings._nonce;
+                data._nonce = easymegaSettings._nonce;
                 $.ajax( {
                     url : ajaxurl,
                     data: data,
@@ -782,7 +696,7 @@ window.easymega_live_previewing = 0;
                     addCol =  col;
                     is_update = false;
                 } else {
-                    addCol = window.megaMenuChosingColumn;
+                    addCol = window.easymegaChoosingColumn;
                 }
 
                 if ( addCol ) {
@@ -800,14 +714,14 @@ window.easymega_live_previewing = 0;
                         $( '.edit-menu-item-xfn', menu ).val( data.xfn );
 
                         if ( data.target == '_blank') {
-                            $( 'input.edit-menu-item-target', menu).attr( 'checked', 'checked' );
+                            $( 'input.edit-menu-item-target', menu).prop( 'checked', true );
                         }
                     } catch ( e ) {
 
                     }
 
                     if ( is_update ) {
-                        megaEditor.updateColumnData( window.megaMenuChosingColumn );
+                        megaEditor.updateColumnData( window.easymegaChoosingColumn );
                         megaEditor.updateData();
                     }
                 }
@@ -820,32 +734,15 @@ window.easymega_live_previewing = 0;
                     var item = $( this );
                     if ( item.hasClass( 'menu-item') ) {
                         data[ index ] = megaEditor.getMenuData( item );
-                    } else {
-                        data[ index ] = megaEditor.getWidgetData( item );
                     }
+                    
                 } );
 
                 $col.data( 'item-data', data );
                 return data;
             },
 
-            getWidgetData: function( widget ){
-                var _data = widget.find('form').serialize();
-                _data = $.deparam( _data );
-                var data = {
-                    _item_type: 'widget',
-                    widget_id: _data.id_base,
-                    settings: {}
-                };
-                try {
-                    $.each( _data[ 'widget-'+_data.id_base ], function( _id, _widgetSettings ) {
-                        data.settings = _widgetSettings;
-                    } );
-                } catch ( e ) {
-
-                }
-                return data;
-            },
+            
 
             getMenuData: function( menu ){
 
@@ -893,24 +790,16 @@ window.easymega_live_previewing = 0;
                 if ( typeof this.settingValue !== 'object' ) {
                     this.settingValue = {};
                 }
-                this.settingValue= $.extend( {}, {
+                window.easymegaItemCache = window.easymegaItemCache || {};
+                // Unsaved changes in the setting win over the saved data loaded from the server.
+                this.settingValue = $.extend( {}, {
                     mega_menu_layout: {},
                     mega_menu_settings: {},
                     mega_menu_post: {}
-                }, this.settingValue );
+                }, window.easymegaItemCache[ this.menuId ] || {}, this.settingValue );
 
-                window._megaMenuCache = window._megaMenuCache || {};
-
-                if ( typeof this.settingValue.mega_menu_layout === "undefined" ) {
-                    if ( typeof window._megaMenuCache[ menu_id ] !== "undefined" ){
-                        $.each( window._megaMenuCache[ menu_id ], function( key, value ) {
-                            megaEditor.settingValue[ key ] = value;
-                        } );
-                    }
-                }
-
-                if ( ! typeof this.settingValue.mega_menu_settings.style === "undefined" ) {
-                    this.settingValue.mega_menu_settings.style = {};
+                if ( ! this.settingValue.mega_menu_settings ) {
+                    this.settingValue.mega_menu_settings = {};
                 }
 
                 // Add mega panel
@@ -924,7 +813,7 @@ window.easymega_live_previewing = 0;
                 $('.wp-full-overlay').append( megaEditor.megaPanelObj );
 
                 this.settingForm = $( 'form.mega-settings-form', this.megaPanelObj );
-                this.styleForm = $( 'form.mega-style-form', this.megaPanelObj );
+                
                 this.postForm = $( 'form.mega-post-form', this.megaPanelObj );
 
                 var dragElement = $( ".easymega-drag", megaEditor.megaPanelObj );
@@ -990,9 +879,9 @@ window.easymega_live_previewing = 0;
                         nextCols =  1;
                     }
 
-                    var label = megamenuSettings.single_col;
+                    var label = easymegaSettings.single_col;
                     if ( nextCols > 1 ) {
-                        label = megamenuSettings.plural_col;
+                        label = easymegaSettings.plural_col;
                         label = label.replace( '%s', nextCols );
                     }
                     $( '.row-actions .action-label', row).html( label );
@@ -1137,42 +1026,15 @@ window.easymega_live_previewing = 0;
                 });
 
 
-                // Toggle Widget settings
-                megaEditor.megaPanelObj.on('click', '.col .widget .widget-action', function (e) {
-                    e.preventDefault();
-                    var widget = $(this).closest('.widget');
-                    widget.toggleClass('open');
-                    if (widget.hasClass('open')) {
-                        $('.widget-inside', widget).slideDown(200);
-                    } else {
-                        $('.widget-inside', widget).slideUp(200);
-                    }
-
-                });
-
-                // Open modal Add widget to selected column
-                megaEditor.megaPanelObj.on('click', '.mega-col-widgets .add-item', function (e) {
-                    e.preventDefault();
-                    var widgets = $(this).closest('.mega-col-widgets');
-                    if ( typeof megamenuSettings.limit_widget_msg !== "undefined" ) {
-                        if ( $( '.limit_widget_msg', widgets).length <= 0 ) {
-                            widgets.append( '<div class="limit_widget_msg description">'+ megamenuSettings.limit_widget_msg + '</div>');
-                        }
-                    } else {
-
-                        
-
-                    }
-                });
-
+                
 
                 // Open modal Add menu items to selected column
-                megaEditor.megaPanelObj.on('click', '.mega-col-widgets .add-menu', function (e) {
+                megaEditor.megaPanelObj.on('click', '.mega-col-items .add-menu', function (e) {
                     e.preventDefault();
-                    var widgets = $(this).closest('.mega-col-widgets');
-                    $('.mega-col-widgets', megaEditor.megaPanelObj ).removeClass('active');
+                    var widgets = $(this).closest('.mega-col-items');
+                    $('.mega-col-items', megaEditor.megaPanelObj ).removeClass('active');
                     widgets.addClass('active');
-                    window.megaMenuChosingColumn = widgets;
+                    window.easymegaChoosingColumn = widgets;
                     $('body').addClass('mega-menu-adding-items');
                     availableMenuItems.addClass('easymega-menu-items');
                     $( '.item-added', availableMenuItems).removeClass( 'item-added' );
@@ -1210,18 +1072,7 @@ window.easymega_live_previewing = 0;
                 });
 
 
-                // Remove Widget
-                megaEditor.megaPanelObj.on('click', '.widget .widget-control-remove', function (e) {
-                    e.preventDefault();
-                    var widget = $(this).closest('.widget');
-                    var col = widget.closest('.col');
-                    widget.hide( 500, function(){
-                        widget.remove();
-                        megaEditor.updateColumnData( col );
-                        megaEditor.updateData();
-                    } );
-
-                });
+                
 
                 // Remove Menu
                 megaEditor.megaPanelObj.on('click', '.menu-item .item-delete', function (e) {
@@ -1233,14 +1084,6 @@ window.easymega_live_previewing = 0;
                         megaEditor.updateColumnData( col );
                         megaEditor.updateData();
                     } );
-                });
-
-
-                // Save widget settings
-                megaEditor.megaPanelObj.on('click', '.easymega-layout-area .widget .widget-control-save', function (e) {
-                    e.preventDefault();
-                    // var widget = $(this).closest('.widget');
-                    // var data = megaEditor.getWidgetData( widget );
                 });
 
 
@@ -1264,45 +1107,12 @@ window.easymega_live_previewing = 0;
                 megaEditor.megaPanelObj.on('click', '.close-mega-panel', function (e) {
                     e.preventDefault();
                     megaEditor.megaPanelObj.removeClass( 'active' );
-                    window.activeMegaEditor = null;
+                    window.easymegaActiveEditor = null;
                     megaEditor.hidePreview();
                 });
 
 
-                // When Style input changes
-                megaEditor.megaPanelObj.on('change', 'input.input-css', function (e) {
-                    var styles = [ 'style_top', 'style_bottom', 'style_left', 'style_right' ];
-                    var c = $( this );
-                    var p = c.parent();
-                    var v = c.val();
-                    var n = c.attr( 'name' );
-
-                    // Check have value ?
-                    var s;
-                    var check = true;
-                    var tpl_item, tpl_v;
-                    for ( var i = 0; i < styles.length; i++) {
-                        s = styles[i];
-                        tpl_item = $('>.' + s, p);
-                        if ( n != tpl_item.attr( 'name' ) ) {
-                            tpl_v = tpl_item.val() || '';
-                            if (tpl_v) {
-                                check = false;
-                            }
-                        }
-                    }
-                    if ( check ) {
-                        for ( var i = 0; i < styles.length; i++) {
-                            s = styles[i];
-                            tpl_item = $('>.' + s, p );
-                            if ( n != tpl_item.attr( 'name' ) ) {
-                                tpl_v = tpl_item.val(v);
-                            }
-                        }
-                    }
-
-                    megaEditor.updateData();
-                });
+                
             },
 
             init: function(){
@@ -1327,14 +1137,16 @@ window.easymega_live_previewing = 0;
         });
 
 
+        window.easymegaPanel = megaPanel;
+
        /// ---------------------------------------------------------------------------------------------------------------------------------------
 
         
 
-        // Click to widget to add new menu items
+        // Click to add new menu items
         $document.on('click', '#available-menu-items.easymega-menu-items .menu-item-tpl', function (e) {
             e.preventDefault();
-            if ( window.activeMegaEditor ) {
+            if ( window.easymegaActiveEditor ) {
                 var item = $(this);
                 var data = {};
                 var menu_item_id = item.attr( 'data-menu-item-id' ) || '';
@@ -1349,7 +1161,7 @@ window.easymega_live_previewing = 0;
                     data.object_id = item_data.attributes.object_id;
                     data.object = item_data.attributes.object;
                 }
-                window.activeMegaEditor.addMenuItem( data );
+                window.easymegaActiveEditor.addMenuItem( data );
             }
         });
 
@@ -1358,7 +1170,7 @@ window.easymega_live_previewing = 0;
         $document.on( 'click', '#custom-menu-item-submit', function( e ){
             e.preventDefault();
 
-            if ( window.activeMegaEditor ) {
+            if ( window.easymegaActiveEditor ) {
                 var data = {
                     item_type: 'custom',
                     url: $( '#custom-menu-item-url').val(),
@@ -1378,7 +1190,7 @@ window.easymega_live_previewing = 0;
                 $( '#custom-menu-item-url').val( 'http://' );
                 $( '#custom-menu-item-name').val( '' );
 
-                window.activeMegaEditor.addMenuItem( data );
+                window.easymegaActiveEditor.addMenuItem( data );
             }
 
         } );
@@ -1388,9 +1200,9 @@ window.easymega_live_previewing = 0;
             e.preventDefault();
 
             availableMenuItems.removeClass('easymega-menu-items');
-            if ( window.megaMenuChosingColumn ) {
-                window.megaMenuChosingColumn.removeClass( 'active' );
-                window.megaMenuChosingColumn = null;
+            if ( window.easymegaChoosingColumn ) {
+                window.easymegaChoosingColumn.removeClass( 'active' );
+                window.easymegaChoosingColumn = null;
             }
 
             $menuDrop.hide( 100, function () {
@@ -1398,18 +1210,7 @@ window.easymega_live_previewing = 0;
             });
         });
 
-        // Close widgets modal
-        $drop.on('click', function (e) {
-            e.preventDefault();
-            availableWidgets.removeClass('easymega-widgets');
-            if ( window.megaMenuChosingColumn ) {
-                window.megaMenuChosingColumn.removeClass( 'active' );
-                window.megaMenuChosingColumn = null;
-            }
-            $drop.hide( 0, function () {
-                $('body').removeClass('no-widgets-animate');
-            });
-        });
+        
 
 
         // Set up Mega menu When click
@@ -1417,113 +1218,52 @@ window.easymega_live_previewing = 0;
             e.preventDefault();
             var id = $( this).attr( 'menu-id' );
             if ( id ) {
-                if ( ! window.megaMenuItems[ id ] ) {
-                    window.megaMenuItems[ id ] = new megaPanel( id );
+                if ( ! window.easymegaItems[ id ] ) {
+                    window.easymegaItems[ id ] = new megaPanel( id );
                 }
-                window.activeMegaEditor = window.megaMenuItems[ id ];
-                window.activeMegaEditor.active();
+                window.easymegaActiveEditor = window.easymegaItems[ id ];
+                window.easymegaActiveEditor.active();
             }
 
         } );
 
-        // Close widget when click x button
-        $document.on( "click", '.easymega-close-widgets', function( e ) {
-            e.preventDefault();
-            if ( availableWidgets.hasClass( 'easymega-widgets' ) ) {
-                $drop.trigger( 'click' );
-            }
-        } );
+        
 
         // When press ESC button will hide all menu panel
         $document.on( "keydown", function( event ) {
            if ( event.which === 27 ) {
-               // Check if widget modal is open
-               if ( availableWidgets.hasClass( 'easymega-widgets' ) ) {
-                   $drop.trigger( 'click' );
-               } else if ( availableMenuItems.hasClass( 'easymega-menu-items' ) ) {
+               // Check if a modal is open
+               
+               if ( availableMenuItems.hasClass( 'easymega-menu-items' ) ) {
                    $menuDrop.trigger( 'click' );
                } else {
                    $('.easymega-wp').removeClass( 'active' );
-                   if ( window.activeMegaEditor ) {
-                       window.activeMegaEditor.hidePreview();
+                   if ( window.easymegaActiveEditor ) {
+                       window.easymegaActiveEditor.hidePreview();
                    }
-                   window.activeMegaEditor = null;
+                   window.easymegaActiveEditor = null;
                }
 
            }
         });
 
 
-        // When click out site mega panel
-       $document.on( 'click', function (e)
-        {
-            // Ensure not click on panel
-            if ( window.activeMegaEditor ) {
-                if (activeMegaEditor._ready === 'ok') {
-
-                    if (
-                        !window.activeMegaEditor.megaPanelObj.is(e.target) // if the target of the click isn't the menu panel...
-                        && window.activeMegaEditor.megaPanelObj.has(e.target).length === 0 // ... nor a descendant of the menu panel
-                    ) {
-                        //check not click on cont
-                        if (
-                            !window.activeMegaEditor.control.container.is(e.target) // if the target of the click isn't the control...
-                            && window.activeMegaEditor.control.container.has(e.target).length === 0 // ... nor a descendant of the control
-                        ) {
-
-                            if (
-                                !$drop.is(e.target) // if the target of the click isn't the drop...
-                                && $drop.has(e.target).length === 0 // ... nor a descendant of the drop
-                            ) {
-
-                                if (
-                                    !$menuDrop.is(e.target) // if the target of the click isn't the menu drop...
-                                    && $menuDrop.has(e.target).length === 0 // ... nor a descendant of the menu drop
-                                ) {
-
-                                    if (
-                                        !availableWidgets.is(e.target) // if the target of the click isn't the availableWidgets...
-                                        && availableWidgets.has(e.target).length === 0 // ... nor a descendant of the availableWidgets
-                                    ) {
-                                        if (
-                                            !availableMenuItems.is(e.target) // if the target of the click isn't the availableMenuItems...
-                                            && availableMenuItems.has(e.target).length === 0 // ... nor a descendant of the availableMenuItems
-                                        ) {
-                                            if ($(e.target).closest('.media-modal').length <= 0) {
-                                                $('.easymega-wp').removeClass('active');
-                                                window.activeMegaEditor = null;
-                                            }
-
-                                        }
-
-                                    }
-
-                                }
-                            }
-
-                        }
-                    }
-
-                }
+        // When click outside the mega panel
+        $document.on( 'click', function (e) {
+            var editor = window.easymegaActiveEditor;
+            if ( ! editor || editor._ready !== 'ok' ) {
+                return;
             }
-
+            // Clicks on these elements must not close the panel.
+            var $keep = editor.megaPanelObj.add( editor.control.container ).add( $menuDrop ).add( availableMenuItems );
+            
+            if ( $( e.target ).closest( $keep ).length || $( e.target ).closest( '.media-modal' ).length ) {
+                return;
+            }
+            $( '.easymega-wp' ).removeClass( 'active' );
+            window.easymegaActiveEditor = null;
         });
 
-
-        // TEST
-        /*
-        var test_id = 12;
-        if( $( '#customize-control-nav_menu_item-'+test_id).length > 0 ) {
-            api.control( 'nav_menu_item['+test_id+']' ).focus();
-            setTimeout( function(){
-                window.megaMenuItems[ test_id ] = new megaPanel( test_id );
-                window.activeMegaEditor = window.megaMenuItems[ test_id ];
-                window.activeMegaEditor.active();
-            }, 3000 );
-        }
-        */
-
-        // End test
 
         if ( $( '#mega-custom-css').length <= 0 ) {
             $( 'head').append( '<style id="mega-custom-css"></style>' );
@@ -1553,9 +1293,9 @@ window.easymega_live_previewing = 0;
             // Update Panel Postion
 
             setTimeout( function(){
-               if ( typeof window.activeMegaEditor !== "undefined" && window.activeMegaEditor ) {
+               if ( typeof window.easymegaActiveEditor !== "undefined" && window.easymegaActiveEditor ) {
                    var left = $( '#customize-controls' ).width();
-                   window.activeMegaEditor.megaPanelObj.css( 'left', left );
+                   window.easymegaActiveEditor.megaPanelObj.css( 'left', left );
                }
             }, 300 );
 
@@ -1596,7 +1336,7 @@ window.easymega_live_previewing = 0;
                     var settingValue = _.clone(control.setting());
                     settingValue.menu_id = menu_id;
 
-                    if ( megamenuSettings.mega_menus[ menu_id ] == 1 ) {
+                    if ( easymegaSettings.mega_menus[ menu_id ] == 1 ) {
                         active_nav_mega_to_item( menu_id , true );
                     } else {
                         active_nav_mega_to_item( menu_id , false );
@@ -1645,10 +1385,10 @@ window.easymega_live_previewing = 0;
 
 
     // Add check box to activate or disactivate mega menu
-    window.mega_ready = false;
+    window.easymegaReady = false;
     api.bind( 'ready', function( e, b ) {
         //console.log( 'ready e', e );
-        window.mega_ready = true;
+        window.easymegaReady = true;
 		setTimeout( function(){
 			add_settings_to_nav_menu();
 		}, 1200 );
@@ -1656,7 +1396,7 @@ window.easymega_live_previewing = 0;
 
     api.bind( 'add', function( e, b ) {
         //console.log( 'control add' );
-        if (  window.mega_ready ) {
+        if (  window.easymegaReady ) {
             setTimeout( function(){
                add_settings_to_nav_menu();
            }, 1200 );
@@ -1671,9 +1411,25 @@ window.easymega_live_previewing = 0;
                 // previous_post_id, post_id
                 if ( ! item.error ) {
                     if ( item.previous_post_id && item.previous_post_id < 0 ) {
-                        if ( ! window.megaMenuItems[ item.previous_post_id ] ) {
-                            window.megaMenuItems[ item.post_id ] =  window.megaMenuItems[ item.previous_post_id ];
-                            window.megaMenuItems[ item.post_id].changeId( item.post_id );
+                        var panel = window.easymegaItems[ item.previous_post_id ];
+                        if ( panel ) {
+                            // WordPress replaces the control of a new item with one for its final ID
+                            // right after this event, so the panel has to be built again for it.
+                            var isOpen = panel === window.easymegaActiveEditor;
+                            if ( panel.megaPanelObj ) {
+                                panel.megaPanelObj.remove();
+                            }
+                            delete window.easymegaItems[ item.previous_post_id ];
+                            if ( isOpen ) {
+                                window.easymegaActiveEditor = null;
+                                setTimeout( function(){
+                                    if ( api.Menus.getMenuItemControl( item.post_id ) ) {
+                                        window.easymegaItems[ item.post_id ] = new window.easymegaPanel( item.post_id );
+                                        window.easymegaActiveEditor = window.easymegaItems[ item.post_id ];
+                                        window.easymegaActiveEditor.active();
+                                    }
+                                }, 0 );
+                            }
                         }
                     }
                 }
@@ -1686,14 +1442,14 @@ window.easymega_live_previewing = 0;
                 // previous_post_id, post_id
                 var _control;
                 if ( ! item.error ) {
-                    megamenuSettings.mega_menus[ item.term_id ] = false;
+                    easymegaSettings.mega_menus[ item.term_id ] = false;
 
                     if ( typeof item.saved_value !== "undefined") {
 
                         if ( typeof item.saved_value.mega_enable !== "undefined") {
 
                             if (item.saved_value.mega_enable == 1 || item.saved_value.mega_enable == "1") {
-                                megamenuSettings.mega_menus[item.term_id] = 1;
+                                easymegaSettings.mega_menus[item.term_id] = 1;
                                 _control = api.control('nav_menu[' + item.term_id + ']');
                                 if ( typeof _control == 'undefined' ) {
                                     _control = api.control('nav_menu[' + item.previous_term_id + ']');
@@ -1742,16 +1498,16 @@ window.easymega_live_previewing = 0;
         var settingValue = control.setting();
         var menu_id = this.params.menu_item_id;
 
-        var megaButton = $( '<button type="button" menu-id="'+menu_id+'" class="button easymega-wp-btn">'+megamenuSettings.mega_settings_label+'</button>' );
-        $( '.item-title', control.container ).append( '<span class="mega-stt">'+megamenuSettings.mega +'</span>' );
+        var megaButton = $( '<button type="button" menu-id="'+menu_id+'" class="button easymega-wp-btn">'+easymegaSettings.mega_settings_label+'</button>' );
+        $( '.item-title', control.container ).append( '<span class="mega-stt">'+easymegaSettings.mega +'</span>' );
         // Check if item has cache
         if ( typeof settingValue.mega_menu_layout === "undefined" || '' == settingValue.mega_menu_layout ) {
             $.ajax( {
                 url: ajaxurl,
                 data: {
-                    action: 'mega_menu_load_setting',
+                    action: 'easymega_load_item_data',
                     menu_id: menu_id,
-                    _nonce: megamenuSettings._nonce
+                    _nonce: easymegaSettings._nonce
                 },
                 cache: false,
                 error: function(){
@@ -1759,11 +1515,11 @@ window.easymega_live_previewing = 0;
                 },
                 success: function( res ){
                     if ( res.success ) {
-                        window._megaMenuCache = window._megaMenuCache || {};
-                        window._megaMenuCache[ menu_id ] = res.data;
+                        window.easymegaItemCache = window.easymegaItemCache || {};
+                        window.easymegaItemCache[ menu_id ] = res.data;
                     }
                     megaButton.insertBefore( $( '.menu-item-actions' , control.container ) );
-                    if ( window._megaMenuCache[ menu_id ].mega_menu_settings.enable == 1 || window._megaMenuCache[ menu_id ].mega_menu_settings.enable == "1" ) {
+                    if ( res.success && res.data.mega_menu_settings && res.data.mega_menu_settings.enable == 1 ) {
                         control.container.addClass( 'mega-active' );
                     }
                 }

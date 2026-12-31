@@ -1,7 +1,7 @@
 <?php
 if (! defined('ABSPATH')) exit; // Exit if accessed directly
 
-class Megamenu_Dashboard
+class EasyMega_Dashboard
 {
     public $title;
     public $config;
@@ -100,11 +100,11 @@ class Megamenu_Dashboard
                                 </div>
 
                                 <div class="cd-step-content">
-                                    <h3 class="cd-step-number"><?php esc_html_x('Step 1', 'step number', 'easymega'); ?></h3>
+                                    <h3 class="cd-step-number"><?php echo esc_html_x('Step 1', 'step number', 'easymega'); ?></h3>
                                     <h4><?php esc_html_e('Enable Mega Menu Features', 'easymega'); ?></h4>
                                     <p><?php printf(
                                             /* translators: 1: Link. */
-                                            esc_html__('Navigate to: Customize &rarr; %1$s &rarr; Select a menu if exists, if not, Just add new, scroll down bottom and check to "Enable mega menu features".', 'easymega'), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                                            esc_html__('Navigate to: Customize &rarr; %1$s &rarr; Select a menu if exists, if not, Just add new, scroll down bottom and check "Activate mega menu features".', 'easymega'), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                                             '<a href="' . esc_url(admin_url('customize.php?autofocus[panel]=nav_menus')) . '">' . esc_html__('Menus', 'easymega') . '</a>'
                                         ); ?></p>
                                 </div>
@@ -114,7 +114,7 @@ class Megamenu_Dashboard
                                     <img src="<?php echo esc_url(EASYMEGA_URL . '/assets/images/step-2.png'); ?>">
                                 </div>
                                 <div class="cd-step-content">
-                                    <h3 class="cd-step-number"><?php esc_html_x('Step 2', 'step number', 'easymega'); ?></h3>
+                                    <h3 class="cd-step-number"><?php echo esc_html_x('Step 2', 'step number', 'easymega'); ?></h3>
                                     <h4><?php esc_html_e('Open mega menu panel settings', 'easymega'); ?></h4>
                                     <p><?php esc_html_e('After Mega menu enabled you can see Mega menu settings button for each menu item. Click this button to open mega menu settings panel.', 'easymega'); ?></p>
                                 </div>
@@ -125,7 +125,7 @@ class Megamenu_Dashboard
                                     <img src="<?php echo esc_url(EASYMEGA_URL . '/assets/images/step-3.png'); ?>">
                                 </div>
                                 <div class="cd-step-content">
-                                    <h3 class="cd-step-number"><?php esc_html_x('Step 3', 'step number', 'easymega'); ?></h3>
+                                    <h3 class="cd-step-number"><?php echo esc_html_x('Step 3', 'step number', 'easymega'); ?></h3>
                                     <h4><?php esc_html_e('Enable mega menu for item', 'easymega'); ?></h4>
                                     <p><?php esc_html_e('Check to option Enable Mega Menu to enable mega menu for this item. After Mega Menu enabled you can see more settings for menu item, let add that you want here.', 'easymega'); ?></p>
                                 </div>
@@ -146,15 +146,13 @@ Live view
 Drag & Drop mega menu builder
 Content grid layout
 Builder content layout
-Add widgets in your menu content [PRO]
-Mega menu styling [PRO]
+Content from any public post type
 Inherit menu from theme
 Custom responsive break point
-Full with layout
+Full width layout
 Boxed layout
-Custom mega menu content with
-Align menu items to the left or right of the menu bar
-Align sub menus to left or right of parent menu item';
+Custom mega menu content width
+Align mega menu content to the left, right or center of its menu item';
 
                     $fs = explode("\n", $string);
                 ?>
@@ -164,18 +162,17 @@ Align sub menus to left or right of parent menu item';
                             <ul class="cd-list-features">
                                 <?php
                                 foreach ($fs as $f) {
-                                    $f = str_replace('[PRO]', '<span class="cd-pro">' . __('Pro', 'easymega') . '</span>', $f);
-                                    echo "<li>{$f}</li>"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                                    echo '<li>' . esc_html($f) . '</li>';
                                 }
                                 ?>
                             </ul>
-                            <a href="https://www.famethemes.com/plugins/easymega-pro/"><?php esc_html_e('View Pro Version Details &rarr;', 'easymega'); // phpcs:ignore WordPress.Security.EscapeOutput.UnsafePrintingFunction	 
-                                                                                        ?></a>
+                            <p><?php esc_html_e('EasyMega Pro is a separate plugin, available on our website, that adds widgets and styling options to your mega menus.', 'easymega'); ?></p>
+                            <a href="<?php echo esc_url(EasyMega::get_pro_url()); ?>"><?php esc_html_e('View EasyMega Pro', 'easymega'); ?></a>
                         </div>
                     </div>
                 <?php  ?>
 
-                <?php do_action('megamenu/dashboard/main', $this); ?>
+                <?php do_action('easymega_dashboard_main', $this); ?>
             </div>
             <div class="cd-sidebar">
 
@@ -187,47 +184,8 @@ Align sub menus to left or right of parent menu item';
                     </div>
                 </div>
 
-                <?php
-                $themes = array(
-                    array(
-                        'name' => 'OnePress',
-                        'thumb' => 'https://i0.wp.com/themes.svn.wordpress.org/onepress/2.0.4/screenshot.png?w=300&strip=all',
-                    ),
-                    array(
-                        'name' => 'Screenr',
-                        'thumb' => 'https://i0.wp.com/themes.svn.wordpress.org/screenr/1.1.6/screenshot.png?w=300&strip=all',
-                    ),
-                    array(
-                        'name' => 'GeneratePress',
-                        'thumb' => 'https://i0.wp.com/themes.svn.wordpress.org/generatepress/2.0.2/screenshot.png?w=300&strip=all',
-                    ),
-                    array(
-                        'name' => 'Astra',
-                        'thumb' => 'https://i0.wp.com/themes.svn.wordpress.org/astra/1.2.6/screenshot.jpg?w=300&strip=all',
-                    ),
 
-                )
-                ?>
-
-                <div class="cd-box">
-                    <div class="cd-box-top"><?php esc_html_e('Themes Compatibility', 'easymega'); ?></div>
-                    <div class="cd-box-content">
-                        <p><?php esc_html_e('EasyMega compatibility with a lot of themes, here are some great themes you may like', 'easymega'); ?></p>
-                        <?php
-                        foreach ($themes as $t) {
-                            $link =  'https://wordpress.org/themes/' . strtolower($t['name']) . '/';
-                            echo '<p class="cd-themes">';
-                            echo "<a href='" . esc_url($link) . "'>";
-                            echo "<img src='" . esc_url($t['thumb']) . "'/>";
-                            echo "<br/><strong>" . esc_html($t['name']) . "</strong>";
-                            echo '</a>';
-                            echo '</p>';
-                        }
-                        ?>
-                    </div>
-                </div>
-
-                <?php do_action('megamenu/dashboard/sidebar', $this); ?>
+                <?php do_action('easymega_dashboard_sidebar', $this); ?>
 
             </div>
         </div>
@@ -235,4 +193,4 @@ Align sub menus to left or right of parent menu item';
     }
 }
 
-new Megamenu_Dashboard();
+new EasyMega_Dashboard();

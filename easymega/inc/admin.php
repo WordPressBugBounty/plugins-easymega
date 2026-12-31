@@ -10,36 +10,41 @@ class EasyMega_Admin
 		add_action('customize_controls_enqueue_scripts', array($this, 'customize_enqueue'));
 		add_filter('customize_save_response', array($this, 'amend_customize_save_response'), 999, 2);
 		
-		add_action('wp_ajax_mega_menu_load_setting', array($this, 'ajax_load_item_mega'));
-		// Load item data when init
-		add_action('wp_ajax_mega_menu_load_item_data', array($this, 'ajax_load_item_data'));
-		add_action('wp_ajax_mega_menu_load_terms', array($this, 'ajax_load_terms'));
+		add_action('wp_ajax_easymega_load_item_data', array($this, 'ajax_load_item_data'));
+		add_action('wp_ajax_easymega_load_terms', array($this, 'ajax_load_terms'));
 		add_filter('wp_get_nav_menu_items', array($this, 'filter_wp_get_nav_menu_items'), 99, 3);
+	}
+
+	/**
+	 * Every AJAX endpoint of the builder is only for users who can edit menus.
+	 */
+	private function verify_ajax_request()
+	{
+		if (! check_ajax_referer('easymega_nonce', '_nonce', false) || ! current_user_can('edit_theme_options')) {
+			wp_send_json_error();
+		}
 	}
 
 	function ajax_load_terms()
 	{
-		//$post_type = $_REQUEST['post_type'];
-		$tax = sanitize_text_field(wp_unslash($_REQUEST['tax'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotValidated	
+		$this->verify_ajax_request();
+		$tax = isset($_REQUEST['tax']) ? sanitize_key(wp_unslash($_REQUEST['tax'])) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified in verify_ajax_request().
+		$taxonomy = $tax ? get_taxonomy($tax) : false;
+		if (! $taxonomy || ! $taxonomy->public) {
+			wp_send_json_error();
+		}
 
-		
-
-			if (! in_array($tax, array('category', 'post_tag', 'post_format'))) {
-				wp_send_json_error();
-			} else {
-				$terms = get_terms(
-					array(
-						'taxonomy' => $tax,
-						'orderby' => 'name',
-						'hide_empty' => true,
-					)
-				);
-				wp_send_json_success($terms);
-			}
-		
-
-
-		die();
+		$terms = get_terms(
+			array(
+				'taxonomy' => $tax,
+				'orderby' => 'name',
+				'hide_empty' => true,
+			)
+		);
+		if (is_wp_error($terms)) {
+			wp_send_json_error();
+		}
+		wp_send_json_success($terms);
 	}
 
 	function filter_wp_get_nav_menu_items($items, $menu, $args = array())
@@ -50,162 +55,57 @@ class EasyMega_Admin
 		return $items;
 	}
 
+	/**
+	 * Mega menu data of a menu item: key in the Customizer value => meta name.
+	 */
 	function get_mega_keys()
 	{
-		$keys = array(
-			'mega_menu_layout'   => '_mega_layout',
-			'mega_menu_settings' => '_mega_settings',
-			'mega_menu_post'     => '_mega_post',
-			'mega_enable'        => '_mega_enable',
+		return array(
+			'mega_menu_layout'   => 'layout',
+			'mega_menu_settings' => 'settings',
+			'mega_menu_post'     => 'post',
+			'mega_enable'        => 'enable',
 		);
-		return $keys;
-	}
-
-	function get_term_keys()
-	{
-		$keys = array(
-			'mega_enable'   => '_mega_enable',
-		);
-		return $keys;
-	}
-
-	function ajax_load_item_data()
-	{
-		$menu_id = absint(wp_unslash($_REQUEST['menu_id'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotValidated	
-		$keys = $this->get_mega_keys();
-		$menu_data = array();
-		foreach ($keys as $key => $meta_key) {
-			$menu_data[$key] = get_post_meta($menu_id, $meta_key, true);
-		}
-
-		if ($menu_data['mega_enable']) {
-			$menu_data['has_children'] = 1;
-		}
-
-		if (isset($menu_data['mega_menu_post']['terms']) && ! empty($menu_data['mega_menu_post']['terms']) && $menu_data['mega_menu_post']['tax']) {
-
-			$terms = array();
-			$_t = current($menu_data['mega_menu_post']['terms']);
-			reset($menu_data['mega_menu_post']['terms']);
-			if (is_object($_t)) {
-				$terms = wp_list_pluck($menu_data['mega_menu_post']['terms'], 'term_id');
-			} else {
-				$terms = array_map('absint', $menu_data['mega_menu_post']['terms']);
-			}
-
-			$ts = get_terms(array(
-				'taxonomy' => $menu_data['mega_menu_post']['tax'],
-				'include' => $terms,
-				'orderby' => 'include',
-			));
-
-			$menu_data['mega_menu_post']['terms'] = $ts;
-		}
-
-
-		wp_send_json_success($menu_data);
-		die();
 	}
 
 	/**
-	 * Get data for previewing items
+	 * Get the mega menu data of a menu item, including unsaved changes when previewing.
 	 *
-	 * @param $menu_data
-	 * @param $menu_id
-	 * @return mixed
+	 * @param int $menu_id
+	 * @return array
 	 */
-	function setup_mega_menu_data($menu_data, $menu_id)
+	function get_item_data($menu_id)
 	{
-
-		$keys = $this->get_mega_keys();
-		$setting_id = 'nav_menu_item[' . $menu_id . ']';
-		$is_object = false;
-
-		if (is_object($menu_data)) {
-			$is_object = true;
-			foreach ($keys as $key => $meta_key) {
-				$is_previewing =  false;
-				$key_check =  array($setting_id, $key);
-				if (EasyMega::is_preview($key_check)) {
-					$is_previewing = true;
-					$menu_data->{$key} = EasyMega::get_previewing_data($key_check);
-				}
-
-				if (! $is_previewing) {
-					$menu_data->{$key} = get_post_meta($menu_id, $meta_key, true);
-				}
-			}
-
-			if ($menu_data->mega_enable) {
-				$menu_data->has_children = 1;
-			}
-		} else {
-			foreach ($keys as $key => $meta_key) {
-
-				$is_previewing =  false;
-				$key_check =  array($setting_id, $key);
-				if (EasyMega::is_preview($key_check)) {
-					$is_previewing = true;
-					$menu_data[$key] = EasyMega::get_previewing_data($key_check);
-				}
-
-				if (! $is_previewing) {
-					$menu_data[$key] = get_post_meta($menu_id, $meta_key, true);
-				}
-			}
-
-			if ($menu_data['mega_enable']) {
-				$menu_data['has_children'] = 1;
-			}
+		$previewing = EasyMega::get_customized_data('nav_menu_item[' . $menu_id . ']');
+		$data = array();
+		foreach ($this->get_mega_keys() as $key => $name) {
+			$data[$key] = isset($previewing[$key]) ? $previewing[$key] : EasyMega::get_meta('post', $menu_id, $name);
 		}
 
-		if ($is_object) {
-			if (isset($menu_data->mega_menu_post['terms']) && ! empty($menu_data->mega_menu_post['terms'])  && $menu_data->mega_menu_post['tax']) {
-				$terms = array();
-				$_t = current($menu_data->mega_menu_post['terms']);
-				reset($menu_data->mega_menu_post['terms']);
-				if (is_object($_t)) {
-					$terms = wp_list_pluck($menu_data->mega_menu_post['terms'], 'term_id');
-				} else {
-					$terms = array_map('absint', $menu_data->mega_menu_post['terms']);
-				}
-
-				$ts = get_terms(array(
-					'taxonomy' => $menu_data->mega_menu_post['tax'],
-					'include' => $terms,
-					'orderby' => 'include',
-				));
-
-				$menu_data->mega_menu_post['terms'] = $ts;
-			}
-		} else {
-			if (isset($menu_data['mega_menu_post']['terms']) && ! empty($menu_data['mega_menu_post']['terms']) && $menu_data['mega_menu_post']['tax']) {
-
-				$terms = array();
-				$_t = current($menu_data['mega_menu_post']['terms']);
-				reset($menu_data['mega_menu_post']['terms']);
-				if (is_object($_t)) {
-					$terms = wp_list_pluck($menu_data['mega_menu_post']['terms'], 'term_id');
-				} else {
-					$terms = array_map('absint', $menu_data['mega_menu_post']['terms']);
-				}
-
-				$ts = get_terms(array(
-					'taxonomy' => $menu_data['mega_menu_post']['tax'],
-					'include' => $terms,
-					'orderby' => 'include',
-				));
-
-				$menu_data['mega_menu_post']['terms'] = $ts;
-			}
+		if ($data['mega_enable']) {
+			$data['has_children'] = 1;
 		}
 
-		return $menu_data;
+		$post = $data['mega_menu_post'];
+		if (is_array($post) && ! empty($post['terms']) && is_array($post['terms']) && ! empty($post['tax'])) {
+			$ids = array();
+			foreach ($post['terms'] as $term) {
+				$ids[] = is_object($term) ? absint($term->term_id) : absint($term);
+			}
+			$terms = get_terms(array(
+				'taxonomy' => $post['tax'],
+				'include' => $ids,
+				'orderby' => 'include',
+				'hide_empty' => false,
+			));
+			$data['mega_menu_post']['terms'] = is_wp_error($terms) ? array() : $terms;
+		}
+
+		return $data;
 	}
 
-
 	/**
-	 * Filter data for menu items data
+	 * Add the mega menu data to a menu item
 	 *
 	 * @param $menu
 	 * @return mixed
@@ -213,115 +113,68 @@ class EasyMega_Admin
 	function filter_nav_menu_item($menu)
 	{
 		$menu->_id = $menu->db_id;
-		$menu = $this->setup_mega_menu_data($menu, $menu->db_id);
+		foreach ($this->get_item_data($menu->db_id) as $key => $value) {
+			$menu->{$key} = $value;
+		}
 		return $menu;
 	}
 
-	function sanitize_array_data($data)
+	/**
+	 * Load the mega menu data of a menu item.
+	 */
+	function ajax_load_item_data()
 	{
-		return map_deep($data, 'wp_kses_post');
+		$this->verify_ajax_request();
+		$menu_id = isset($_REQUEST['menu_id']) ? intval(wp_unslash($_REQUEST['menu_id'])) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified in verify_ajax_request().
+		wp_send_json_success($this->get_item_data($menu_id));
 	}
+	
 
 	/**
-	 * This load item settings when update menu data
+	 * Save the mega menu data together with the menus.
+	 *
+	 * WordPress only runs this filter after it verified the nonce and the capability
+	 * of the current user.
+	 *
+	 * @param array                $data
+	 * @param WP_Customize_Manager $manager
+	 * @return array
 	 */
-	function ajax_load_item_mega()
+	public function amend_customize_save_response($data, $manager)
 	{
-		$nonce = isset($_REQUEST['_nonce']) ? sanitize_text_field(wp_unslash($_REQUEST['_nonce'])) : '';
-		if (! wp_verify_nonce($nonce, 'easymega_nonce')) {
-			die();
-		}
-		$menu_id = absint(wp_unslash($_REQUEST['menu_id'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotValidated	
-		wp_send_json_success($this->setup_mega_menu_data(array(), $menu_id));
-		die();
-	}
-
-	function ajax_load_widget()
-	{
-		$nonce = isset($_POST['_nonce']) ? sanitize_text_field(wp_unslash($_POST['_nonce'])) : '';
-		if (! wp_verify_nonce($nonce, 'easymega_nonce')) {
-			die();
-		}
-		$id_base = isset($_POST['widget_id']) ? sanitize_text_field(wp_unslash($_POST['widget_id'])) : '';
-		$form_id = isset($_POST['form_id']) ? sanitize_text_field(wp_unslash($_POST['form_id'])) : '';
-		$data = isset($_POST['settings']) ? $this->sanitize_array_data(wp_unslash($_POST['settings'])) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		global $wp_widget_factory;
-		//new WP_Widget_Factory();
-
-		ob_start();
-		foreach ($wp_widget_factory->widgets as $widget_class => $settings) {
-			if ($settings->id_base == $id_base) {
-				if (class_exists($widget_class)) {
-					$widget = new $widget_class;
-					$widget->number = $form_id;
-					$widget->form($data);
-				}
-			}
-		}
-
-		$form = ob_get_clean();
-		wp_send_json_success($form);
-		die('');
-	}
-
-	public function amend_customize_save_response($data, $settings)
-	{
-		if (! isset($_POST['customized'])) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if (! current_user_can('edit_theme_options')) {
 			return $data;
 		}
-		$customized = json_decode(wp_unslash($_POST['customized']), true); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotValidated, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
 		if (isset($data['nav_menu_item_updates'])) {
-
-			foreach ($data['nav_menu_item_updates'] as $d) {
-
-				if ($d['status'] != 'error') {
-					$menu_id = $d['post_id'];
-					if ($d['previous_post_id'] && $d['previous_post_id'] != $d['post_id']) {
-						$menu_id = $d['previous_post_id'];
-					}
-					$post_data_name = sprintf('nav_menu_item[%s]', $menu_id);
-					$item_data = array();
-					if (isset($customized[$post_data_name])) {
-						$item_data = $customized[$post_data_name];
-					}
-					foreach ($this->get_mega_keys() as $key => $meta_key) {
-						$submit_data = false;
-						if (isset($item_data[$key])) {
-							$submit_data = $item_data[$key];
-						}
-						update_post_meta($d['post_id'], $meta_key, $submit_data);
+			foreach ($data['nav_menu_item_updates'] as $item) {
+				if ('error' === $item['status'] || 'deleted' === $item['status']) {
+					continue;
+				}
+				$previous_id = $item['previous_post_id'] ? $item['previous_post_id'] : $item['post_id'];
+				$submitted = EasyMega::get_customized_data('nav_menu_item[' . $previous_id . ']', $manager);
+				foreach ($this->get_mega_keys() as $key => $name) {
+					if (isset($submitted[$key])) {
+						update_post_meta($item['post_id'], '_easymega_' . $name, wp_slash($submitted[$key]));
 					}
 				}
 			}
 		}
 
-		if (isset($data['nav_menu_updates']) && ! empty($data['nav_menu_updates'])) {
-			foreach ($data['nav_menu_updates'] as $menu_index => $menu) {
-
-				if ($menu['status'] != 'error') {
-					$menu_id = $menu['term_id'];
-					if ($menu['previous_term_id'] && $menu['previous_term_id'] != $menu['term_id']) {
-						$menu_id = $menu['previous_term_id'];
-					}
-
-					$post_data_name = sprintf('nav_menu[%s]', $menu_id);
-					$item_data = array();
-					if (isset($customized[$post_data_name])) {
-						$item_data = $customized[$post_data_name];
-					}
-					if (! isset($menu['saved_value'])) {
-						$menu['saved_value'] = array();
-					}
-					foreach ($this->get_term_keys() as $key => $meta_key) {
-						$submit_data = false;
-						if (isset($item_data[$key])) {
-							$submit_data = $item_data[$key];
-						}
-						update_term_meta($menu['term_id'], $meta_key, $submit_data);
-						$data['nav_menu_updates'][$menu_index]['saved_value'][$key] = $submit_data;
-					}
+		if (! empty($data['nav_menu_updates'])) {
+			foreach ($data['nav_menu_updates'] as $index => $menu) {
+				if ('error' === $menu['status'] || 'deleted' === $menu['status']) {
+					continue;
 				}
+				$previous_id = $menu['previous_term_id'] ? $menu['previous_term_id'] : $menu['term_id'];
+				$submitted = EasyMega::get_customized_data('nav_menu[' . $previous_id . ']', $manager);
+				if (isset($submitted['mega_enable'])) {
+					update_term_meta($menu['term_id'], '_easymega_enable', $submitted['mega_enable']);
+				}
+				if (! isset($data['nav_menu_updates'][$index]['saved_value'])) {
+					$data['nav_menu_updates'][$index]['saved_value'] = array();
+				}
+				$data['nav_menu_updates'][$index]['saved_value']['mega_enable'] = EasyMega::get_meta('term', $menu['term_id'], 'enable') ? 1 : 0;
 			}
 		}
 
@@ -331,9 +184,7 @@ class EasyMega_Admin
 
 	function customize_enqueue()
 	{
-		wp_enqueue_script('wp-color-picker');
-		wp_enqueue_style('wp-color-picker');
-		wp_enqueue_media();
+		
 
 		$js_file = EASYMEGA_PATH . 'assets/js/easymega-wp-customizer.js';
 		if (file_exists($js_file)) {
@@ -344,11 +195,7 @@ class EasyMega_Admin
 			wp_enqueue_script('easymega-wp-admin', EASYMEGA_URL . 'assets/js/easymega-wp-customizer.js', array('jquery', 'jquery-ui-core', 'jquery-ui-sortable', 'jquery-ui-draggable', 'customize-controls'), $v, true);
 		}
 
-		$js_file = EASYMEGA_PATH . 'assets/js/media.js';
-		if (file_exists($js_file)) {
-			$v = filemtime($js_file);
-			wp_enqueue_script('easymega-wp-media', EASYMEGA_URL . 'assets/js/media.js', array('jquery', 'customize-controls'), $v, true);
-		}
+		
 
 		$css_file = EASYMEGA_PATH . 'assets/css/customizer.css';
 		if (file_exists($css_file)) {
@@ -358,11 +205,12 @@ class EasyMega_Admin
 
 		$mega_active = array();
 		$menus = get_terms(array(
-			'taxonomy' => 'nav_menu'
+			'taxonomy' => 'nav_menu',
+			'hide_empty' => false,
 		));
 		if ($menus && ! is_wp_error($menus)) {
 			foreach ($menus  as $menu) {
-				$mega_active[$menu->term_id] = get_term_meta($menu->term_id, '_mega_enable', true);
+				$mega_active[$menu->term_id] = EasyMega::get_meta('term', $menu->term_id, 'enable') ? 1 : 0;
 			}
 		}
 
@@ -381,6 +229,9 @@ class EasyMega_Admin
 
 			$taxs = get_object_taxonomies($post_type->name, 'objects');
 			foreach ($taxs as $t) {
+				if (! $t->public) {
+					continue;
+				}
 				$tdata = array(
 					'name' => $t->name,
 					'label' => $t->label,
@@ -402,32 +253,8 @@ class EasyMega_Admin
 			'_nonce' => wp_create_nonce('easymega_nonce'),
 		);
 
-		
-			$args['limit_post_type_msg'] = sprintf(
-				/* translators: 1: Link to the PRO version of the plugin. */
-				__('Please upgrade to <a target="_blank" href="%s">PRO version</a> to unlock this feature.', 'easymega'),
-				esc_url(EasyMega::get_pro_url())
-			);
-			$args['limit_widget_msg'] = sprintf(
-				/* translators: 1: Link to the PRO version of the plugin. */
-				__('Please upgrade to <a target="_blank" href="%s">PRO version</a> to add widgets.', 'easymega'),
-				esc_url(EasyMega::get_pro_url())
-			);
-			$args['limit_number_msg'] = sprintf(
-				/* translators: 1: Link to the PRO version of the plugin. */
-				__('Please upgrade to <a target="_blank" href="%s">PRO version</a> to add more items.', 'easymega'),
-				esc_url(EasyMega::get_pro_url())
-			);
-		
-
-		wp_localize_script('easymega-wp-admin', 'megamenuSettings', $args);
+		wp_localize_script('easymega-wp-admin', 'easymegaSettings', $args);
 	}
-
-	function get_taxonomies()
-	{
-		return get_taxonomies(array('object_type' => array('post')), 'objects');
-	}
-
 
 	/**
 	 * @see Walker_Nav_Menu_Edit
@@ -439,7 +266,7 @@ class EasyMega_Admin
 		//---phpcs-disable
 ?>
 		<script type="text/html" id="easymega-wp-col-tpl">
-			<div data-col="4" class="col mega-col-widgets">
+			<div data-col="4" class="col mega-col-items">
 				<div class="col-inner">
 					<div class="col-actions action-top">
 						<span data-act="left" class="col-resize dashicons dashicons-arrow-left"></span>
@@ -450,11 +277,7 @@ class EasyMega_Admin
 				</div>
 				<div class="add-actions action-footer">
 					<a href="#" class="add-menu"><?php esc_html_e('Add menu', 'easymega'); ?></a>
-					<a href="#" class="add-item"><?php
-																				
-																					esc_html_e('Add widget (Pro)', 'easymega');
-																				
-																				?></a>
+					<?php  ?>
 				</div>
 			</div>
 		</script>
@@ -472,7 +295,7 @@ class EasyMega_Admin
 						<li data-tab="settings" class="active"><?php esc_html_e('Settings', 'easymega'); ?></li>
 						<li data-tab="post" class="setting-tab <# if ( data.settings.menu_type != 'post' ) { #> hide <# } #>" <# if ( data.settings.enable !=1 ) { #> style="display: none;" <# } #> ><?php esc_html_e('Content Grid Mega Menu', 'easymega'); ?></li>
 						<li data-tab="layout" class="setting-tab <# if ( data.settings.menu_type != 'layout' ) { #> hide <# } #>" <# if ( data.settings.enable !=1 ) { #> style="display: none;" <# } #>><?php esc_html_e('Columnize Mega Menu Content', 'easymega'); ?></li>
-						<li data-tab="style" class="setting-tab" <# if ( data.settings.enable !=1 ) { #> style="display: none;" <# } #>><?php esc_html_e('Styling', 'easymega'); ?></li>
+						<?php  ?>
 						<li class="no-action panel-live-view" title="<?php esc_attr_e('Toggle Preview', 'easymega'); ?>"> <span class="live-preview-toggle-icon"><span><?php esc_html_e('Live Preview', 'easymega') ?></span></span> </li>
 					</ul>
 					<div class="easymega-contents">
@@ -485,7 +308,7 @@ class EasyMega_Admin
 											<label for="enable">
 												<span><?php esc_html_e('Enable Mega Menu', 'easymega'); ?></span>
 											</label>
-											<p class="field_desc">Check to enable Mega Menu for this menu item</p>
+											<p class="field_desc"><?php esc_html_e('Check to enable Mega Menu for this menu item', 'easymega'); ?></p>
 
 										</div>
 										<div class="field_input">
@@ -590,29 +413,15 @@ class EasyMega_Admin
 										</div>
 										<div class="field_input">
 											<div class="post_type field-setting">
-												<?php
-												$class = 'post_type';
-												
-												?>
-												<select id="post_type" class="<?php echo esc_attr($class); ?>" name="post_type">
+												<select id="post_type" class="post_type" name="post_type">
 													<#
 														if ( ! data.postSettings.post_type ) {
 														data.postSettings.post_type='post' ;
 														}
 														#>
-														<?php
-														
-																?>
-																	<# _.each( megamenuSettings.posts, function( post ) { #>
-																		<option <# if ( 'post' !=post.name ) { #> disabled="disabled" <# } #>
-																				<# if ( data.postSettings.post_type==post.name ) { #> selected="selected" <# } #> value="{{ post.name }}">{{ post.label }}
-																						<# if ( 'post' !=post.name ) { #> <?php echo esc_html_e('(Pro only)', 'easymega'); ?> <# } #>
-																		</option>
-																		<# } ); #>
-																		<?php
-																	
-
-																		?>
+														<# _.each( easymegaSettings.posts, function( post ) { #>
+																<option <# if ( data.postSettings.post_type==post.name ) { #> selected="selected" <# } #> value="{{ post.name }}">{{ post.label }}</option>
+																<# } ); #>
 
 												</select>
 
@@ -627,7 +436,7 @@ class EasyMega_Admin
 									<div class="field tax-type">
 										<div class="field_label">
 											<label for="tax">
-												<span class="label"><?php esc_html_e('Taxomomy', 'easymega'); ?></span>
+												<span class="label"><?php esc_html_e('Taxonomy', 'easymega'); ?></span>
 											</label>
 										</div>
 										<div class="field_input">
@@ -657,7 +466,7 @@ class EasyMega_Admin
 											<label for="tabs_layout">
 												<span class="label"><?php esc_html_e('Tab Layout', 'easymega'); ?></span>
 											</label>
-											<p class="field_desc"><?php esc_html_e('Display tab layout from Taxomomy you add above.', 'easymega'); ?></p>
+											<p class="field_desc"><?php esc_html_e('Display tab layout from Taxonomy you add above.', 'easymega'); ?></p>
 										</div>
 										<div class="field_input">
 											<select id="tabs_layout" name="tabs_layout">
@@ -781,7 +590,7 @@ class EasyMega_Admin
 												<option <# if ( data.postSettings.orderby=='date' ) { #> selected="selected" <# } #> value="date"><?php esc_html_e('Date', 'easymega'); ?></option>
 												<option <# if ( data.postSettings.orderby=='rand' ) { #> selected="selected" <# } #> value="rand"><?php esc_html_e('Rand', 'easymega'); ?></option>
 												<option <# if ( data.postSettings.orderby=='comment_count' ) { #> selected="selected" <# } #> value="comment_count"><?php esc_html_e('Comment count', 'easymega'); ?></option>
-												<option <# if ( data.postSettings.orderby=='post__in' ) { #> selected="selected" <# } #> value="post__in"><?php esc_html_e('Post inlcude', 'easymega'); ?></option>
+												<option <# if ( data.postSettings.orderby=='post__in' ) { #> selected="selected" <# } #> value="post__in"><?php esc_html_e('Post include', 'easymega'); ?></option>
 											</select>
 										</div>
 									</div>
@@ -811,8 +620,8 @@ class EasyMega_Admin
 										</div>
 										<div class="field_input">
 											<select id="show_when" name="show_when">
-												<option <# if ( data.postSettings.show_when=='left' ) { #> selected="selected" <# } #> value="hover"><?php esc_html_e('Hover', 'easymega'); ?></option>
-												<option <# if ( data.postSettings.show_when=='right' ) { #> selected="selected" <# } #> value="click"><?php esc_html_e('Click', 'easymega'); ?></option>
+												<option <# if ( data.postSettings.show_when=='hover' ) { #> selected="selected" <# } #> value="hover"><?php esc_html_e('Hover', 'easymega'); ?></option>
+												<option <# if ( data.postSettings.show_when=='click' ) { #> selected="selected" <# } #> value="click"><?php esc_html_e('Click', 'easymega'); ?></option>
 											</select>
 										</div>
 									</div>
@@ -837,23 +646,7 @@ class EasyMega_Admin
 							</div><!-- /.tab-layout -->
 
 
-							<div class="easymega-content tab-style ">
-								<form class="mega-form mega-style-form">
-									<?php 
-									?>
-										<div class="easymega-wp-msg">
-											<?php printf(
-												/* translators: 1: Link. */
-												esc_html__('This feature only available for %1$s', 'easymega'),
-												'<a target="_blank" href="' . esc_url(EasyMega::get_pro_url()) . '">' . esc_html_e('Pro version', 'easymega') . '</a>'
-											);
-											?>
-										</div>
-									<?php
-									
-									?>
-								</form>
-							</div>
+							<?php  ?>
 
 
 						</div>
@@ -869,7 +662,7 @@ class EasyMega_Admin
 
 			<p style="margin: 10px 0px 12px 24px;" class="customize-control customize-control-checkbox mega-menu-settings">
 				<label>
-					<input class="menu-mega-enable" value="1" <# if ( megamenuSettings.mega_menus[ data.menu_id ]==1 ) { #> checked="checked" <# } #> data-setting-name="mega_enable" type="checkbox">
+					<input class="menu-mega-enable" value="1" <# if ( easymegaSettings.mega_menus[ data.menu_id ]==1 ) { #> checked="checked" <# } #> data-setting-name="mega_enable" type="checkbox">
 						<span class="field-label"><?php esc_html_e('Activate mega menu features', 'easymega'); ?></span>
 				</label>
 			</p>
